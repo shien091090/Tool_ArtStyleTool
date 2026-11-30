@@ -42,6 +42,24 @@ def paste_layer(img: np.ndarray, layer: np.ndarray) -> np.ndarray:
     return out
 
 
+def dig_out(grey: np.ndarray, layer: np.ndarray, pad: int = 6) -> np.ndarray:
+    """送 AI 前把素材位置挖掉(外擴 pad 補周圍): AI 看不到素材就不會自己重畫一份, 貼回時才不會重影。"""
+    rgb = np.ascontiguousarray(grey[..., :3])
+    mask = np.where(layer[..., 3] > 0, 255, 0).astype(np.uint8)
+    if not mask.any():
+        return rgb
+    mask = cv2.dilate(mask, np.ones((2 * pad + 1, 2 * pad + 1), np.uint8))
+    return cv2.inpaint(rgb, mask, 5, cv2.INPAINT_TELEA)
+
+
+def on_white(rgba: np.ndarray) -> np.ndarray:
+    """透明素材疊白底(給 AI 當參考圖)。"""
+    if rgba.ndim != 3 or rgba.shape[2] != 4:
+        return rgba[..., :3]
+    a = rgba[..., 3:].astype(np.float32) / 255
+    return (rgba[..., :3] * a + 255 * (1 - a)).astype(np.uint8)
+
+
 def snap_mask(alpha: np.ndarray, grid: int) -> np.ndarray:
     """遮罩對齊 grid×grid 方塊: 方塊內過半是前景就整塊前景(尺寸要能整除)。"""
     h, w = alpha.shape

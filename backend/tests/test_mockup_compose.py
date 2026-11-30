@@ -115,3 +115,16 @@ def test_overlap_with_camera():
     assert overlap_suggest([far], "side", box) is None
     px = {"id": "o2", "kind": "box", "label": "主角", "x": 160, "y": 90, "w": 16, "h": 16}
     assert overlap_suggest([px], "side", [0, 0, 64, 64], pixel=True, camera="far")["id"] == "o2"
+
+
+def test_dig_out_fills_asset_with_surroundings():
+    from artstyle.mockup.compose import dig_out, on_white
+    grey = np.full((60, 60, 3), 200, np.uint8)
+    grey[20:40, 20:40] = (0, 0, 255)  # 灰盒圖上畫著素材
+    layer = np.zeros((60, 60, 4), np.uint8)
+    layer[20:40, 20:40, 3] = 255
+    out = dig_out(grey, layer, pad=2)
+    assert np.abs(out[30, 30].astype(int) - 200).max() < 10
+    assert (dig_out(grey, np.zeros((60, 60, 4), np.uint8)) == grey).all()
+    px = np.array([[[255, 0, 0, 0], [0, 0, 255, 255]]], np.uint8)
+    assert on_white(px).tolist() == [[[255, 255, 255], [0, 0, 255]]]

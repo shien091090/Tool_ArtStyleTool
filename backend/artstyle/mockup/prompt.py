@@ -2,6 +2,8 @@
 from .geometry import canvas_size, frame_rect, object_bbox, scale, to_screen
 from .presets import DEFAULT_BOX_COLOR, TERRAINS
 
+ASSET_REFS_MAX = 4
+
 CAMERA_SENTENCE = {
     "xfar": "The camera is very far away: every character and object is small. "
             "Keep all of them clearly visible at their small size.",
@@ -57,28 +59,46 @@ def _pixel_sentence(view: str, camera: str) -> str:
     return line
 
 
-def build_prompt(scene: dict) -> str:
-    view = scene["view"]
-    pixel, camera = scene.get("pixel", False), scene.get("camera", "std")
-    w, h = canvas_size(view)
-    game = " ".join(["2D", scene["style"]["genre"].strip(), "game"]).replace("  ", " ")
+def _visible(scene: dict):
+    view, pixel, camera = scene["view"], scene.get("pixel", False), scene.get("camera", "std")
     fx0, fy0, fx1, fy1 = frame_rect(view, pixel, camera)
 
     def in_frame(o):
         x0, y0, x1, y1 = object_bbox(view, o, pixel)
         return min(x1, fx1) > max(x0, fx0) and min(y1, fy1) > max(y0, fy0)
+    return [o for o in scene["objects"] if in_frame(o)]
 
-    objs = [o for o in scene["objects"] if in_frame(o)]
-    assets = [o for o in objs if o["kind"] == "asset"]
-    boxes = [o for o in objs if o["kind"] != "asset"]
+
+def asset_refs(scene: dict) -> list[dict]:
+    """畫面內的素材, 同一張圖只留一個, 最多 ASSET_REFS_MAX 張(依序附在參考圖最前面)。"""
+    seen, out = set(), []
+    for o in _visible(scene):
+        if o["kind"] == "asset" and o["asset"] not in seen:
+            seen.add(o["asset"])
+            out.append(o)
+    return out[:ASSET_REFS_MAX]
+
+
+def build_prompt(scene: dict) -> str:
+    view = scene["view"]
+    pixel, camera = scene.get("pixel", False), scene.get("camera", "std")
+    w, h = canvas_size(view)
+    game = " ".join(["2D", scene["style"]["genre"].strip(), "game"]).replace("  ", " ")
+    assets = asset_refs(scene)
+    boxes = [o for o in _visible(scene) if o["kind"] != "asset"]
     style = _style_phrase(scene, bool(assets))
 
     lines = []
     if assets:
-        lines.append(f"This is a {game} screen mockup. Some elements are already finished art: "
-                     "keep them exactly as they are.")
+        # 素材已從灰盒圖挖掉, 改成附圖給 AI 看畫風; 畫完程式貼回, AI 不可以自己畫
         names = ", ".join(f'"{a["name"]}"' for a in assets)
-        lines.append(f"Already finished elements: {names}.")
+        lines.append(f"This is a greybox layout mockup of a {game} screen. Repaint it as a polished, finished "
+                     "in-game screenshot.")
+        n = len(assets)
+        lines.append(f"The first {n} additional image{'s' if n > 1 else ''} show{'' if n > 1 else 's'} finished "
+                     f"art of {names}. They will be pasted into the scene afterwards at their own positions, so do "
+                     "NOT draw them or any copy of them anywhere in the scene; just paint the background and ground "
+                     "naturally where they will stand.")
         draw_in = f"drawn in exactly {style}" if style.startswith("the ") else f"drawn in exactly the same {style} style"
         lines.append("Every flat grey/colored labeled block is a placeholder for the object named in its label: "
                      f"replace each with a real, detailed version of that object {draw_in}, matching the palette, "
@@ -111,7 +131,7 @@ def build_prompt(scene: dict) -> str:
     if view == "iso":
         lines.append("Small characters are tall thin blocks: keep every small character clearly visible at its position.")
     if scene["style"]["refs"]:
-        lines.append("The additional images are style references only: match their art style, palette and "
-                     "rendering, not their content.")
+        lines.append(f"The {'remaining ' if assets else ''}additional images are style references only: "
+                     "match their art style, palette and rendering, not their content.")
     lines.append("Do not draw any label text, UI or HUD.")
     return "\n".join(lines)

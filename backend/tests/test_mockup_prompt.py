@@ -29,8 +29,11 @@ def test_with_assets():
     s["objects"].append({"id": "o99", "kind": "asset", "asset": "a1", "name": "大樹", "x": 0, "y": 0, "w": 50,
                          "h": 50, "flip": False})
     p = build_prompt(s)
-    assert "already finished" in p and '"大樹"' in p
+    assert "The first 1 additional image shows finished art of \"大樹\"" in p
+    assert "do NOT draw them" in p
     assert "the same style as the finished elements" in p
+    s["style"]["refs"] = ["a2"]
+    assert "The remaining additional images are style references only" in build_prompt(s)
     assert '"大樹" (' not in p  # 素材不列在佔位物件裡
 
 

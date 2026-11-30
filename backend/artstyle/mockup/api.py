@@ -12,10 +12,10 @@ from ..decompose import NoClientError
 from ..fal import FalClient
 from ..imaging import decode_any, read_png, write_png
 from ..library.store import Library
-from .compose import cut_object, fit_to_canvas, overlap_suggest, paste_layer
+from .compose import cut_object, dig_out, fit_to_canvas, on_white, overlap_suggest, paste_layer
 from .geometry import canvas_size, scale
 from .pixelate import align_grid
-from .prompt import build_prompt
+from .prompt import asset_refs, build_prompt
 from .store import Scene
 
 MODEL = "gpt-image-2"
@@ -102,11 +102,13 @@ def create_router(data_dir: Path, client_factory: Callable[[], FalClient | None]
                 raise ValueError(f"送來的圖尺寸應為 {w}×{h}")
         if lay.ndim != 3 or lay.shape[2] != 4:
             raise ValueError("素材層要有透明通道")
-        refs = [read_png(s.dir / "assets" / f"{a}.png")[..., :3] for a in s.meta["style"]["refs"]]
+        # 素材圖先附(順序要跟指令裡的名稱一致), 後面才是風格參考圖
+        refs = [on_white(read_png(s.dir / "assets" / f"{o['asset']}.png")) for o in asset_refs(s.meta)]
+        refs += [read_png(s.dir / "assets" / f"{a}.png")[..., :3] for a in s.meta["style"]["refs"]]
         prompt = build_prompt(s.meta)
         objects, style = copy.deepcopy(s.meta["objects"]), copy.deepcopy(s.meta["style"])
         c = client()
-        outs = await run_in_threadpool(c.edit, MODEL, grey[..., :3], prompt, count, refs)
+        outs = await run_in_threadpool(c.edit, MODEL, dig_out(grey, lay), prompt, count, refs)
         pixel, camera = s.meta["pixel"], s.meta["camera"]
         for out in outs:
             img = paste_layer(fit_to_canvas(out, w, h), lay)
