@@ -1,7 +1,6 @@
 """遊戲示意 API(前綴 /api/mockups)。"""
 import copy
 import json
-import re
 from pathlib import Path
 from typing import Callable
 
@@ -21,15 +20,6 @@ from .store import Scene
 
 MODEL = "gpt-image-2"
 COUNT_MAX = 4
-_ASCII_WORDS = re.compile(r"[A-Za-z][A-Za-z '\-]*")
-
-
-def sam_prompt(label: str | None) -> str:
-    """灰盒標籤裡的英文部分給 SAM 當提示; 沒有就用 object。"""
-    words = " ".join(w.strip() for w in _ASCII_WORDS.findall(label or "")).strip()
-    return words or "object"
-
-
 def _box(v) -> list[float]:
     if not isinstance(v, list) or len(v) != 4 or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in v):
         raise ValueError("框選範圍格式錯誤")
@@ -140,7 +130,7 @@ def create_router(data_dir: Path, client_factory: Callable[[], FalClient | None]
         cand, pixel = s.candidate(cid), s.meta["pixel"]
         hit = overlap_suggest(cand["objects"], s.meta["view"], box, pixel, cand["camera"])
         grid = int(scale(True, cand["camera"])) if pixel else 1
-        rgba = await run_in_threadpool(cut_object, client(), img, box, sam_prompt(hit["label"] if hit else None), grid)
+        rgba = await run_in_threadpool(cut_object, client(), img, box, grid)
         write_png(s.dir / "cut.png", rgba)
         info = {"candidate": cid, "box": box, "name": hit["label"] if hit else f"{name} 截圖",
                 "type": hit.get("type") if hit else None}

@@ -8,6 +8,8 @@ from .geometry import object_bbox, to_screen
 
 RATIO_TOLERANCE = 0.02
 EMPTY_CUT = "框內找不到物件, 換個框"
+# 框選去背用專門去背模型; SAM 3 依框切會把背景(雲、草)一起包進來
+RMBG_MODEL = "fal-ai/birefnet/v2"
 
 
 def fit_to_canvas(img: np.ndarray, w: int, h: int) -> np.ndarray:
@@ -47,8 +49,8 @@ def snap_mask(alpha: np.ndarray, grid: int) -> np.ndarray:
     return np.repeat(np.repeat(np.where(fg, 255, 0).astype(np.uint8), grid, axis=0), grid, axis=1)
 
 
-def cut_object(client, img: np.ndarray, box, prompt: str, grid: int = 1) -> np.ndarray:
-    """SAM 依框去背: 挑框內面積最大的遮罩、框外清空, 裁到不透明範圍(RGBA)。
+def cut_object(client, img: np.ndarray, box, grid: int = 1) -> np.ndarray:
+    """框內裁出來交給去背模型(BiRefNet), 只留主體, 裁到不透明範圍(RGBA)。
     grid > 1(像素場景): 遮罩對齊方塊, 裁切對齊方塊邊界, 再每 grid 取一點縮回原生解析度。"""
     h, w = img.shape[:2]
     x0, y0 = max(0, math.floor(box[0])), max(0, math.floor(box[1]))
@@ -56,16 +58,14 @@ def cut_object(client, img: np.ndarray, box, prompt: str, grid: int = 1) -> np.n
     if x1 - x0 < 2 or y1 - y0 < 2:
         raise ValueError(EMPTY_CUT)
     rgb = np.ascontiguousarray(img[..., :3])
-    masks = client.segment(rgb, prompt, [], [{"x_min": x0, "y_min": y0, "x_max": x1, "y_max": y1}])
-    best, area = None, 0
-    for m, _score in masks:
-        a = int((m[y0:y1, x0:x1] > 0).sum())
-        if a > area:
-            best, area = m, a
-    if best is None:
-        raise ValueError(EMPTY_CUT)
+    out = client.run_image(RMBG_MODEL, np.ascontiguousarray(rgb[y0:y1, x0:x1]), output_format="png")
+    if out.ndim != 3 or out.shape[2] != 4:
+        raise ValueError("去背結果沒有透明通道, 再試一次")
+    a = out[..., 3]
+    if a.shape != (y1 - y0, x1 - x0):
+        a = cv2.resize(a, (x1 - x0, y1 - y0), interpolation=cv2.INTER_LINEAR)
     alpha = np.zeros((h, w), np.uint8)
-    alpha[y0:y1, x0:x1] = np.where(best[y0:y1, x0:x1] > 0, 255, 0)
+    alpha[y0:y1, x0:x1] = np.where(a > 127, 255, 0)
     if grid > 1:
         alpha = snap_mask(alpha, grid)
     ys, xs = np.nonzero(alpha)

@@ -19,7 +19,7 @@ def png(arr):
 class FakeFal:
     def __init__(self):
         self.edit_calls = []
-        self.segment_calls = []
+        self.rmbg_calls = []
 
     def edit(self, model_key, img, prompt, num_images, extra_images=()):
         self.edit_calls.append({"model": model_key, "shape": img.shape, "prompt": prompt, "n": num_images,
@@ -27,12 +27,11 @@ class FakeFal:
         # 故意回不同尺寸, 後端要縮回畫布
         return [np.full((360, 640, 3), 80, np.uint8) for _ in range(num_images)]
 
-    def segment(self, img, prompt, points, boxes):
-        self.segment_calls.append((prompt, boxes))
-        b = boxes[0]
-        m = np.zeros(img.shape[:2], np.uint8)
-        m[b["y_min"] + 2:b["y_max"] - 2, b["x_min"] + 2:b["x_max"] - 2] = 255
-        return [(m, 0.9)]
+    def run_image(self, model, img, **params):
+        self.rmbg_calls.append(model)
+        a = np.zeros(img.shape[:2], np.uint8)
+        a[2:-2, 2:-2] = 255
+        return np.dstack([img, a])
 
 
 @pytest.fixture
@@ -156,7 +155,7 @@ def test_cut_and_save(client, fal):
     r = client.post(f"{M}/場景/candidates/c1/cut", json={"box": box})
     assert r.status_code == 200, r.text
     assert r.json()["name"] == "主角 player" and r.json()["type"] == "角色"
-    assert fal.segment_calls[0][0] == "player"
+    assert fal.rmbg_calls == ["fal-ai/birefnet/v2"]
     assert client.get(f"{M}/場景/files/cut.png").status_code == 200
     r = client.post(f"{M}/場景/candidates/c1/cut/save", json={"name": "主角", "tags": {"views": ["side"], "type": "角色"}})
     assert r.status_code == 200, r.text

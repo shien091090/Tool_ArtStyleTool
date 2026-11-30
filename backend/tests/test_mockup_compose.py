@@ -4,14 +4,25 @@ import pytest
 from artstyle.mockup.compose import cut_object, fit_to_canvas, overlap_suggest, paste_layer
 
 
-class FakeSeg:
-    def __init__(self, masks):
-        self.masks = masks
+class FakeRmbg:
+    """去背模型: 回傳和裁切同尺寸的 RGBA, alpha 由 mask(整張圖座標)裁出; mask=None 回 RGB"""
+    def __init__(self, mask):
+        self.mask = mask
         self.calls = []
 
-    def segment(self, img, prompt, points, boxes):
-        self.calls.append((prompt, points, boxes))
-        return self.masks
+    def run_image(self, model, img, **params):
+        self.calls.append((model, img.shape, params))
+        if self.mask is None:
+            return img.copy()
+        y0, x0 = self.origin
+        a = self.mask[y0:y0 + img.shape[0], x0:x0 + img.shape[1]]
+        return np.dstack([img, a])
+
+
+def _cut(mask, img, box, grid=1):
+    f = FakeRmbg(mask)
+    f.origin = (max(0, int(box[1])), max(0, int(box[0])))
+    return cut_object(f, img, box, grid), f
 
 
 def test_fit_same_ratio():
@@ -49,35 +60,33 @@ def _mask(y0, y1, x0, x1, shape=(100, 100)):
     return m
 
 
-def test_cut_picks_largest_inside():
+def test_cut_crops_box_and_keeps_subject():
     img = np.full((100, 100, 3), 50, np.uint8)
-    seg = FakeSeg([(_mask(70, 95, 70, 95), 0.9), (_mask(20, 40, 25, 35), 0.3)])
-    out = cut_object(seg, img, [10, 10, 50, 50], "tree")
+    out, f = _cut(_mask(20, 40, 25, 35), img, [10, 10, 50, 50])
     assert out.shape == (20, 10, 4) and (out[..., 3] == 255).all()
-    assert seg.calls[0] == ("tree", [], [{"x_min": 10, "y_min": 10, "x_max": 50, "y_max": 50}])
+    assert f.calls[0][0] == "fal-ai/birefnet/v2" and f.calls[0][1] == (40, 40, 3)
 
 
 def test_cut_mask_spilling_outside_is_clipped():
     img = np.full((100, 100, 3), 50, np.uint8)
-    out = cut_object(FakeSeg([(_mask(0, 100, 0, 100), 0.9)]), img, [10, 10, 30, 40], "x")
+    out, _ = _cut(_mask(0, 100, 0, 100), img, [10, 10, 30, 40])
     assert out.shape == (30, 20, 4)
 
 
 def test_cut_empty():
     img = np.full((100, 100, 3), 50, np.uint8)
     with pytest.raises(ValueError, match="框內找不到物件"):
-        cut_object(FakeSeg([(_mask(70, 95, 70, 95), 0.9)]), img, [10, 10, 50, 50], "x")
-    with pytest.raises(ValueError, match="框內找不到物件"):
-        cut_object(FakeSeg([]), img, [10, 10, 50, 50], "x")
+        _cut(_mask(70, 95, 70, 95), img, [10, 10, 50, 50])
+    with pytest.raises(ValueError, match="透明通道"):
+        _cut(None, img, [10, 10, 50, 50])
 
 
 def test_cut_clamps_box():
     img = np.full((100, 100, 3), 50, np.uint8)
-    seg = FakeSeg([(_mask(0, 20, 0, 20), 0.9)])
-    cut_object(seg, img, [-50, -50, 30, 30], "x")
-    assert seg.calls[0][2] == [{"x_min": 0, "y_min": 0, "x_max": 30, "y_max": 30}]
+    _, f = _cut(_mask(0, 20, 0, 20), img, [-50, -50, 30, 30])
+    assert f.calls[0][1] == (30, 30, 3)
     with pytest.raises(ValueError, match="框內找不到物件"):
-        cut_object(seg, img, [200, 200, 300, 300], "x")
+        _cut(_mask(0, 20, 0, 20), img, [200, 200, 300, 300])
 
 
 def test_overlap_suggest():
@@ -93,7 +102,7 @@ def test_cut_grid_native_size():
     img[::4, ::4] = 50
     m = np.zeros((100, 100), np.uint8)
     m[10:31, 13:42] = 255  # 邊緣切在 4×4 方塊中間
-    out = cut_object(FakeSeg([(m, 0.9)]), img, [0, 0, 100, 100], "x", grid=4)
+    out, _ = _cut(m, img, [0, 0, 100, 100], grid=4)
     assert out.shape[2] == 4 and set(np.unique(out[..., 3])) <= {0, 255}
     # 方塊內過半才算前景: 列方塊 3~7(12~31)、行方塊 3~9(12~39), 縮回原生解析度
     assert out.shape[:2] == (5, 7)

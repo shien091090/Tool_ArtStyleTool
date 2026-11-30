@@ -137,7 +137,7 @@ export function candidatePanel(c: Candidate, opts: {
     const cut = markPaid(el('button', { text: opts.busy ? '去背中…' : '去背預覽' }));
     cut.disabled = opts.busy;
     cut.addEventListener('click', opts.onCut);
-    rows.push(el('div', { className: 'mk-btns' }, [cut, costNote(usd(COST.segment))]));
+    rows.push(el('div', { className: 'mk-btns' }, [cut, costNote(usd(COST.removeBg))]));
   }
   if (opts.preview) {
     const p = opts.preview;

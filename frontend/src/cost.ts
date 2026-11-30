@@ -2,6 +2,8 @@
 export const COST = {
   /** SAM 3 切部位: 每次 */
   segment: 0.005,
+  /** BiRefNet 去背: 依算力, 約 1~2 秒 */
+  removeBg: 0.005,
   /** Gemini 看圖(列部位、建議尺寸) */
   vision: 0.01,
   /** Nano Banana 改圖: 每張 */
