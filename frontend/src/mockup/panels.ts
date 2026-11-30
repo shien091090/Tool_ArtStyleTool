@@ -44,7 +44,7 @@ function colorInput(value: string, onSet: (v: string) => void): HTMLInputElement
 }
 
 /** 選到物件時的屬性面板 */
-export function objectPanel(s: Scene, o: MockObject, edit: Edit, onDelete: () => void): HTMLElement {
+export function objectPanel(s: Scene, o: MockObject, edit: Edit, onDelete: () => void, onDuplicate?: () => void): HTMLElement {
   const find = (sc: Scene) => sc.objects.find((x) => x.id === o.id)!;
   const set = (fn: (x: MockObject) => void) => edit((sc) => fn(find(sc)));
   const rows: HTMLElement[] = [];
@@ -111,6 +111,11 @@ export function objectPanel(s: Scene, o: MockObject, edit: Edit, onDelete: () =>
       }
     }, o.kind === 'asset'), { min }));
     rows.push(el('div', { className: 'mk-grid2' }, [f('x'), f('y'), f('w', minSize), f('h', minSize)]));
+  }
+  if (onDuplicate) {
+    const dup = el('button', { text: '複製(Duplicate)' });
+    dup.addEventListener('click', onDuplicate);
+    rows.push(dup);
   }
   const del = el('button', { text: '刪除(Delete)', className: 'danger' });
   del.addEventListener('click', onDelete);

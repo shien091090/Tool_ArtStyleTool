@@ -10,7 +10,7 @@ import { attachEditor } from '../mockup/editor';
 import { createHistory } from '../mockup/history';
 import {
   bodyOf, cameraScale, CANVAS, DEFAULT_BOX_COLOR, frameRect, maxViewZoom, moveLayer, viewRectAt, isoCell, LEVEL_LABEL, LEVELS, nativeRes, newObjectId, snap,
-  type CameraLevel, type Rect, type Scene, type SceneBody,
+  type CameraLevel, type MockObject, type Rect, type Scene, type SceneBody,
 } from '../mockup/model';
 import { backgroundPanel, groundPanel, layerPanel, newSceneForm, objectPanel, stylePanel, type Edit } from '../mockup/panels';
 import { confirmDelete, el, iconButton, option, showBanner } from './ui';
@@ -295,7 +295,7 @@ export function mountMockupPage(root: HTMLElement, params: URLSearchParams): (()
       drawSide();
     }, edit));
     const o = s.objects.find((x) => x.id === selected);
-    side.replaceChildren(o ? objectPanel(s, o, edit, removeSelected) : bgOn ? backgroundPanel(s, edit)
+    side.replaceChildren(o ? objectPanel(s, o, edit, removeSelected, duplicateSelected) : bgOn ? backgroundPanel(s, edit)
       : el('div', { className: 'mk-pad muted small', text: '點選圖層或畫布上的物件來編輯' }));
     drawGen();
   }
@@ -528,6 +528,29 @@ export function mountMockupPage(root: HTMLElement, params: URLSearchParams): (()
     edit((s) => {
       s.objects = s.objects.filter((o) => o.id !== id);
     }, true);
+  }
+
+  /** 複製選取物件: 放在原物件正前一層, 位置往右下偏一點避免完全重疊 */
+  function duplicateSelected() {
+    const s = scene;
+    const src = s?.objects.find((o) => o.id === selected);
+    if (!s || !src) return;
+    const id = newObjectId(s);
+    edit((sc) => {
+      const at = sc.objects.findIndex((o) => o.id === src.id);
+      if (at < 0) return;
+      const copy: MockObject = { ...sc.objects[at], id };
+      if (copy.kind === 'block') copy.i += 0.5;
+      else {
+        const d = sc.pixel ? 2 : 16;
+        copy.x += d;
+        copy.y += d;
+      }
+      sc.objects.splice(at + 1, 0, copy);
+    });
+    selected = id;
+    bgOn = false;
+    refresh();
   }
 
   const detach = attachEditor(canvas, {
