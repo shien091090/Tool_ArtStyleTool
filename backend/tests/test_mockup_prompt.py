@@ -112,3 +112,10 @@ def test_pixel_sentence():
     v = _scene("vertical", pixel=True)
     v["camera"] = "xnear"
     assert "native resolution of 72×128" in build_prompt(v) and "10×10" in build_prompt(v)
+
+
+def test_plain_background():
+    s = scene("side")
+    s["background"] = {"label": "純白", "color": "#ffffff", "plain": True}
+    p = build_prompt(s)
+    assert "plain, flat, solid #ffffff color" in p and "paint them fully as finished art, never" not in p

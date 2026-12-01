@@ -137,12 +137,20 @@ export function backgroundPanel(s: Scene, edit: Edit): HTMLElement {
       sc.background.label = v;
     });
   });
+  const plain = el('input');
+  plain.type = 'checkbox';
+  plain.checked = !!s.background.plain;
+  plain.addEventListener('change', () => edit((sc) => {
+    if (plain.checked) sc.background.plain = true;
+    else delete sc.background.plain;
+  }));
   return el('div', { className: 'mk-pad' }, [
     el('b', { text: '背景' }),
     row('標籤', label),
     row('顏色', colorInput(s.background.color, (v) => edit((sc) => {
       sc.background.color = v;
     }))),
+    el('label', { className: 'mk-row' }, [plain, '純色背景(AI 不畫背景, 保持這個顏色)']),
   ]);
 }
 

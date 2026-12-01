@@ -87,7 +87,8 @@ export interface Scene {
   camera: CameraLevel;
   created: string;
   updated: string;
-  background: { label: string; color: string };
+  /** plain: 純色背景, AI 不畫背景 */
+  background: { label: string; color: string; plain?: boolean };
   ground: Ground | null;
   objects: MockObject[];
   style: MockStyle;

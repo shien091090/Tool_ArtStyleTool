@@ -262,6 +262,8 @@ class Scene:
             self._reload()
             bg = _dict(body.get("background"), "背景")
             background = {"label": _label(bg.get("label"), "背景標籤"), "color": _color(bg.get("color"))}
+            if bg.get("plain") is True:  # 純色背景: AI 不畫背景
+                background["plain"] = True
             ground = self._check_ground(body.get("ground"))
             objs = body.get("objects")
             if not isinstance(objs, list) or len(objs) > 500:

@@ -125,9 +125,16 @@ def build_prompt(scene: dict) -> str:
     if terrains:
         tiles = ", ".join(f'"{t["label"]}" ({t["color"]})' for t in terrains)
         lines.append(f"Ground tiles: {tiles}.")
-    bg = scene["background"]["label"]
-    lines.append(f"The flat {bg} background and any ground tiles are placeholders too: paint them fully as "
-                 "finished art, never leave them flat.")
+    bg = scene["background"]
+    if bg.get("plain"):
+        lines.append(f"The background must stay a completely plain, flat, solid {bg['color']} color with nothing "
+                     "drawn on it: no sky, clouds, scenery, mountains, buildings, gradient or decoration. Only draw "
+                     "the placeholder objects on top of it.")
+        if terrains:
+            lines.append("The ground tiles are placeholders: paint them fully as finished art.")
+    else:
+        lines.append(f"The flat {bg['label']} background and any ground tiles are placeholders too: paint them "
+                     "fully as finished art, never leave them flat.")
     if view == "iso":
         lines.append("Small characters are tall thin blocks: keep every small character clearly visible at its position.")
     if scene["style"]["refs"]:
